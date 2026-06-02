@@ -1,0 +1,6 @@
+loguru
+pytest
+fastapi
+uvicorn
+httpx
+prometheus-fastapi-instrumentator
