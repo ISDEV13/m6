@@ -1,6 +1,11 @@
+# Dépendances spécifiques au backend FastAPI.
+# TensorFlow, MLflow, NumPy etc. sont déjà dans l'image de base (base.Dockerfile).
+# On installe ici uniquement ce que le backend ajoute par-dessus.
 loguru
-pytest
 fastapi
 uvicorn
+python-multipart
 httpx
 prometheus-fastapi-instrumentator
+optuna
+pytest

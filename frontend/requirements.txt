@@ -1,2 +1,5 @@
 streamlit
 requests
+streamlit-drawable-canvas
+Pillow
+numpy

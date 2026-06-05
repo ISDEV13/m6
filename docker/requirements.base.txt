@@ -1,0 +1,10 @@
+# Dépendances partagées entre le backend et prefect.
+# Ce fichier est installé dans l'image de base (base.Dockerfile).
+# Ne pas ajouter ici ce qui est spécifique à un seul service.
+tensorflow
+mlflow
+numpy
+pandas
+scikit-learn
+matplotlib
+Pillow

@@ -1,0 +1,17 @@
+prefect
+streamlit
+requests
+streamlit-drawable-canvas
+Pillow
+numpy
+loguru
+pytest
+fastapi
+uvicorn
+httpx
+prometheus-fastapi-instrumentator
+numpy
+scikit-learn
+pandas
+tensorflow
+matplotlib

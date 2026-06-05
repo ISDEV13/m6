@@ -1,36 +1,99 @@
-services:
-  backend:
-    build: ./backend
-    ports:
-      - "8000:8000"
+# ─── DOCKER COMPOSE ───────────────────────────────────────────────────────────
+#
+# Orchestre 3 services : backend, frontend, prefect.
+#
+# IMPORTANT — ordre de build :
+#   L'image de base (mnist-base) doit être construite AVANT docker-compose build.
+#   Utilise le Makefile : "make build" fait tout dans le bon ordre.
+#   Ou manuellement :
+#     docker build -f docker/base.Dockerfile -t mnist-base:latest .
+#     docker compose build
+#     docker compose up
+# ──────────────────────────────────────────────────────────────────────────────
 
+services:
+
+  # ── BACKEND FASTAPI ──────────────────────────────────────────────────────────
+  # Sert l'API de prédiction et enregistre les corrections dans SQLite.
+  backend:
+    build:
+      context: ./backend   # Docker cherche le Dockerfile dans ce dossier
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"        # hôte:conteneur — accessible sur localhost:8000
+    volumes:
+      # Volume partagé pour les fichiers générés (modèle, DB, corrections, mlruns).
+      # "outputs" est un volume nommé défini en bas de ce fichier.
+      # Backend écrit dedans, Prefect lit et écrit dedans aussi.
+      - outputs:/app/outputs
+    environment:
+      - MODEL_PATH=outputs/model/cnn_mnist.keras
+      - MLFLOW_TRACKING_URI=sqlite:///outputs/mlruns.db
+
+  # ── FRONTEND STREAMLIT ────────────────────────────────────────────────────────
+  # Interface de dessin et de correction, parle uniquement au backend via HTTP.
+  # Pas besoin de TensorFlow → n'hérite pas de l'image de base, image légère.
   frontend:
     build:
       context: ./frontend
       dockerfile: DockerFile
     ports:
-      - "8501:8501"
+      - "8501:8501"        # Interface Streamlit accessible sur localhost:8501
+    environment:
+      # Le frontend appelle le backend via le nom du service docker-compose.
+      # Docker résout "backend" en l'IP interne du conteneur backend.
+      - BACKEND_URL=http://backend:8000
     depends_on:
-      - backend
+      - backend            # Docker démarre backend avant frontend
 
+  # ── PREFECT SERVER ────────────────────────────────────────────────────────────
+  # Serveur Prefect : gère les déploiements et expose l'UI sur le port 4200.
   prefect-server:
     image: prefecthq/prefect:3-latest
     command: prefect server start --host 0.0.0.0
-    container_name: prefect-server
     ports:
-      - "4200:4200"        # UI + API
-    volumes:
-      - prefect_data:/root/.prefect  # persistance SQLite
-    restart: unless-stopped
-
-  random-check-with-server:
-    build: ./prefect
-    depends_on:
-      - prefect-server
+      - "4200:4200"
     environment:
-      - PREFECT_API_URL=http://prefect-server:4200/api
-      - PYTHONIOENCODING=utf-8
-    restart: unless-stopped
+      - PREFECT_SERVER_API_HOST=0.0.0.0
+      # URL que le navigateur utilise pour appeler l'API — doit être localhost, pas 0.0.0.0
+      - PREFECT_UI_API_URL=http://localhost:4200/api
+      # Dossier où Prefect stocke sa DB interne (déploiements, runs, logs...)
+      - PREFECT_HOME=/prefect
+    volumes:
+      - prefect-data:/prefect
 
+  # ── PREFECT WORKER ────────────────────────────────────────────────────────────
+  # Exécute le flow et enregistre les déploiements auprès du serveur Prefect.
+  prefect:
+    build:
+      context: ./prefect
+      dockerfile: Dockerfile
+    volumes:
+      - ./backend:/app/backend
+      - outputs:/app/outputs
+    environment:
+      - MLFLOW_TRACKING_URI=sqlite:///outputs/mlruns.db
+      # Pointe vers le serveur Prefect pour que les runs soient visibles dans l'UI
+      - PREFECT_API_URL=http://prefect-server:4200/api
+    depends_on:
+      - backend
+      - prefect-server
+
+  # ── MLFLOW UI ─────────────────────────────────────────────────────────────────
+  # Serveur web pour visualiser les runs d'entraînement.
+  # Partage le même volume "outputs" que le backend → lit la même DB SQLite.
+  mlflow:
+    image: mnist-base:latest
+    command: mlflow ui --backend-store-uri sqlite:///outputs/mlruns.db --host 0.0.0.0 --port 5050 --allowed-hosts "*"
+    ports:
+      - "5050:5050"
+    volumes:
+      - outputs:/app/outputs
+
+# ── VOLUMES NOMMÉS ─────────────────────────────────────────────────────────────
+# Un volume nommé est géré par Docker (stocké dans /var/lib/docker/volumes/).
+# Contrairement à un bind mount (./dossier:/app/dossier), il persiste même si
+# on supprime et recrée les conteneurs — le modèle entraîné n'est pas perdu.
 volumes:
-  prefect_data:
+  outputs:
+  prefect-data:
