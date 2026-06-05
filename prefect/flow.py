@@ -131,9 +131,9 @@ def retraining_flow():
 
 
 if __name__ == "__main__":
-    # Lance le flow toutes les minutes.
+    # Lance le flow toutes les heures.
     # Prefect gère le scheduling en interne — pas besoin de cron externe.
     retraining_flow.serve(
-        name="mnist-retraining-every-minute",
-        interval=timedelta(minutes=60),
+        name="mnist-retraining-every-hour",
+        interval=timedelta(hours=1),
     )
